@@ -17,9 +17,7 @@ See README **Scheduled tasks** for how these are loaded and CLAUDE.md for the de
 """
 
 import typer
-from orchestrator.core.schedules.service import add_unique_scheduled_task_to_queue
-from orchestrator.core.schemas.schedules import APSchedulerJobCreate
-from orchestrator.core.services.workflows import get_workflow_by_name
+from orchestrator.core.schedules.service import load_schedules
 
 NSI_SCHEDULES: list[dict] = [
     {
@@ -41,14 +39,8 @@ def load_project_schedules(
     recreate: bool = typer.Option(False, help="Whether to delete any existing schedules before creating"),
 ) -> None:
     """Register this project's schedules, on top of core's ``load-initial-schedule``."""
-    for schedule in NSI_SCHEDULES:
-        workflow_name = schedule["workflow_name"]
-        workflow = get_workflow_by_name(workflow_name)
-        if not workflow:
-            raise RuntimeError(
-                f"Cannot schedule unknown workflow {workflow_name!r}; is it registered in workflows/__init__.py "
-                "and created by a migration?"
-            )
-        payload = APSchedulerJobCreate(**schedule, workflow_id=workflow.workflow_id)
-        created = add_unique_scheduled_task_to_queue(payload, recreate=recreate)
-        typer.echo(f"{'Queued' if created else 'Already scheduled'}: {schedule['name']}")
+    if skipped := load_schedules(NSI_SCHEDULES, recreate=recreate):
+        raise RuntimeError(
+            f"Cannot schedule unknown workflow(s) {skipped}; are they registered in workflows/__init__.py "
+            "and created by a migration?"
+        )

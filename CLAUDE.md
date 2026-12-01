@@ -92,7 +92,10 @@ local dev DB `nsi`. Both need the pgvector extension.
   forever. It must run from that singleton and not the multi-replica API app:
   `add_unique_scheduled_task_to_queue` is not safe for concurrent use. Times are staggered off core's
   00:10 / 02:30 and off the `:00`/`:30` marks. This is **not** the deprecated `@scheduler` decorator;
-  it drives the same API the UI does.
+  it drives the same API the UI does. `load_schedules` takes at most one schedule per workflow. It
+  skips a schedule whose workflow is unknown and returns its name; the command raises on it after
+  the known schedules have been queued, so a rerun queues them again until a scheduler has run (see
+  the idempotency note below).
 - `workflows/shared.py` — cross-product helpers: the form helpers `create_summary_form`/
   `modify_summary_form`, `raise_form_validation_error` and `fetch_for_form` (wraps a proxy fetch so a
   proxy error surfaces as a `FormValidationError` instead of a crashed step), and the subscription
