@@ -23,6 +23,7 @@ inspect the resulting ``Process``. Adapted from orchestrator-core ``test/integra
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, cast
 
 from orchestrator.core.services.processes import _recoverwf, create_process
@@ -118,7 +119,8 @@ def resume_callback(
     # endpoint does. The group then runs its await + validate + cleanup and the workflow continues.
     group_name = str(state.get("__sub_step", "")).rsplit(" - ", 1)[0]
     group_index = next(i for i, step in enumerate(process.workflow.steps) if step.name == group_name)
-    resumed = process.update(
+    resumed = replace(
+        process,
         log=process.workflow.steps[group_index:],
         state=AwaitingCallback({**state, result_key: callback_result}),
     )
@@ -129,5 +131,5 @@ def resume_callback(
 def resume_waiting(process: ProcessStat, step_log: StepLog) -> tuple[WFProcess, StepLog]:
     """Resume a workflow stopped in WAITING (a failed retrystep), as core's ``task_resume_workflows`` does."""
     state, rest = _recoverwf(process.workflow, [logged for _, logged in step_log])
-    result = runwf(process.update(log=rest, state=state), _store_step(step_log))
+    result = runwf(replace(process, log=rest, state=state), _store_step(step_log))
     return result, step_log

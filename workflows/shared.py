@@ -110,7 +110,7 @@ def subscription_id_for_value(product_type: str, resource_type: str, value: str)
 def _values_to(column: Any, product_type: str, resource_type: str) -> dict[str, Any]:
     """Map each ``resource_type`` value to ``column`` of its subscription (non-terminated ``product_type``)."""
     query = _value_select(SubscriptionInstanceValueTable.value, product_type, resource_type).add_columns(column)
-    return dict(db.session.execute(query).tuples().all())
+    return dict(db.session.execute(query).all())
 
 
 def subscription_ids_for_values(product_type: str, resource_type: str) -> dict[str, UUID]:
