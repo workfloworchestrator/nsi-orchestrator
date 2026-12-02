@@ -14,8 +14,6 @@ RUN uv build --no-cache --wheel --out-dir dist \
 
 # Final stage
 FROM ghcr.io/astral-sh/uv:python3.13-alpine@sha256:084debe4fb88a83116f69e47cff3e6d1d9c73c69ce6f8a3ea50e2e4096ee0876
-# Drops emSign ECC Root CA - G3 (ca-certificates 20261020); remove once the base image has it.
-RUN apk upgrade --no-cache ca-certificates ca-certificates-bundle
 COPY --from=build /app/dist/*.whl /app/dist/requirements.txt /tmp/
 # Dependencies come from the exported lock; a fresh resolve picks up releases without a musl wheel.
 RUN uv pip install --system --no-cache -r /tmp/requirements.txt \
