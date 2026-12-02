@@ -17,7 +17,7 @@ from typing import Annotated
 from uuid import UUID
 
 import structlog
-from orchestrator.core.forms import FormPage
+from orchestrator.core.forms import SubmitFormPage
 from orchestrator.core.forms.validators import DisplaySubscription
 from orchestrator.core.utils.datetime import nowtz
 from orchestrator.core.workflow import (
@@ -65,7 +65,7 @@ def terminate_initial_input_form_generator(subscription_id: UUIDstr, customer_id
         )
     SubscriptionId = Annotated[DisplaySubscription, Field(UUID(subscription_id))]
 
-    class TerminateMultiDomainPoint2PointForm(FormPage):
+    class TerminateMultiDomainPoint2PointForm(SubmitFormPage):
         subscription_id: SubscriptionId
 
     return TerminateMultiDomainPoint2PointForm

@@ -138,7 +138,9 @@ local dev DB `nsi`. Both need the pgvector extension.
   on `globalReservationId`; provision/release/terminate re-deliver when already in the target state).
 - **Workflow input pages** (list of form pages): create `[{product}, {fields}, {summary}]`; modify
   `[{subscription_id}, {fields}, {summary}]`; validate/reconcile `[{subscription_id}]`; terminate
-  `[{subscription_id}, {}]`.
+  `[{subscription_id}, {}]`. The last page we define subclasses `SubmitFormPage` (`hasNext` false:
+  the UI shows Start workflow), every earlier one `FormPage` (Next). The first page comes from core
+  and carries no `meta`, which the UI reads as `hasNext` false too.
 - **Read-only "show the subscription" field**: `SubscriptionId = Annotated[DisplaySubscription,
   Field(UUID(subscription_id))]`. Wrap the default in `UUID(...)` — `DisplaySubscription` is UUID-typed,
   and a raw `UUIDstr` default makes pydantic warn "Expected uuid" on serialization.

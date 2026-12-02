@@ -21,7 +21,7 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
-from orchestrator.core.forms import FormPage
+from orchestrator.core.forms import FormPage, SubmitFormPage
 from pydantic_forms.exceptions import FormValidationError
 
 from services.aggregator_proxy import AggregatorReservation, AggregatorSegment
@@ -172,6 +172,13 @@ def _form_values(**overrides: object) -> dict:
         "include_sdps": [],
         "exclude_sdps": [],
     } | overrides
+
+
+def test_create_form_is_not_the_last_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    form = _create_form(monkeypatch, _PATH_TOPOLOGY, _EDGE_STPS)
+
+    # Only the page that ends the generator submits; this one is followed by the summary.
+    assert not issubclass(form, SubmitFormPage)
 
 
 @pytest.mark.parametrize("field", ["include_sdps", "exclude_sdps"])

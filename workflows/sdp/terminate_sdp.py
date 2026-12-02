@@ -15,7 +15,7 @@ from typing import Annotated
 from uuid import UUID
 
 import structlog
-from orchestrator.core.forms import FormPage
+from orchestrator.core.forms import SubmitFormPage
 from orchestrator.core.forms.validators import DisplaySubscription
 from orchestrator.core.workflow import StepList, begin, step
 from orchestrator.core.workflows.utils import terminate_workflow
@@ -30,7 +30,7 @@ logger = structlog.get_logger(__name__)
 def terminate_initial_input_form_generator(subscription_id: UUIDstr, customer_id: UUIDstr) -> InputForm:
     SubscriptionId = Annotated[DisplaySubscription, Field(UUID(subscription_id))]
 
-    class TerminateServiceDemarcationPointForm(FormPage):
+    class TerminateServiceDemarcationPointForm(SubmitFormPage):
         subscription_id: SubscriptionId
 
     return TerminateServiceDemarcationPointForm

@@ -15,9 +15,11 @@
 
 from __future__ import annotations
 
+import importlib
 from types import SimpleNamespace
 
 import pytest
+from orchestrator.core.forms import SubmitFormPage
 from orchestrator.core.types import SubscriptionLifecycle
 from pydantic_forms.exceptions import FormValidationError
 
@@ -265,6 +267,31 @@ def test_retry_reservation_refuses_a_live_connection(mdp2p_subscription: str, st
 
     with pytest.raises(FormValidationError, match="holds no reservation"):
         next(retry_reservation.initial_input_form_generator(mdp2p_subscription))
+
+
+@pytest.mark.parametrize(
+    ("module", "state"),
+    [
+        pytest.param("provision_mdp2p", "RESERVED", id="provision"),
+        pytest.param("release_mdp2p", "ACTIVATED", id="release"),
+    ],
+)
+def test_provision_and_release_forms_are_submit_pages(mdp2p_subscription: str, module: str, state: str) -> None:
+    subscription = MultiDomainPoint2Point.from_subscription(mdp2p_subscription)
+    subscription.vc.state = state
+    subscription.save()
+
+    form = next(importlib.import_module(f"workflows.mdp2p.{module}").initial_input_form_generator(mdp2p_subscription))
+
+    assert issubclass(form, SubmitFormPage)
+
+
+def test_terminate_mdp2p_form_is_a_submit_page(mdp2p_subscription: str) -> None:
+    from workflows.mdp2p import terminate_mdp2p
+
+    form = terminate_mdp2p.terminate_initial_input_form_generator(mdp2p_subscription, "")
+
+    assert issubclass(form, SubmitFormPage)
 
 
 def test_provision_mdp2p(mdp2p_subscription: str) -> None:

@@ -11,13 +11,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Every terminate form builds — it uses Annotated[DisplaySubscription, Field(subscription_id)]."""
+"""Every terminate form builds and is the last page.
+
+It uses Annotated[DisplaySubscription, Field(subscription_id)] and subclasses SubmitFormPage.
+"""
 
 from __future__ import annotations
 
 import importlib
 
 import pytest
+from orchestrator.core.forms import SubmitFormPage
 
 
 @pytest.mark.parametrize(
@@ -35,3 +39,4 @@ def test_terminate_form_generator_builds(module_path: str) -> None:
         "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
     )
     assert "subscription_id" in form.model_fields
+    assert issubclass(form, SubmitFormPage)

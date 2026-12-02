@@ -17,7 +17,7 @@ from typing import Annotated
 from uuid import UUID
 
 import structlog
-from orchestrator.core.forms import FormPage
+from orchestrator.core.forms import SubmitFormPage
 from orchestrator.core.forms.validators import DisplaySubscription
 from orchestrator.core.types import SubscriptionLifecycle
 from orchestrator.core.workflow import StepList, begin, callback_step, step
@@ -42,7 +42,7 @@ def initial_input_form_generator(subscription_id: UUIDstr) -> FormGenerator:
         raise_form_validation_error(f"Connection must be ACTIVATED to release, not {subscription.vc.state}")
     SubscriptionId = Annotated[DisplaySubscription, Field(UUID(subscription_id))]
 
-    class ReleaseMultiDomainPoint2PointForm(FormPage):
+    class ReleaseMultiDomainPoint2PointForm(SubmitFormPage):
         model_config = ConfigDict(title="Release connection")
 
         subscription_id: SubscriptionId

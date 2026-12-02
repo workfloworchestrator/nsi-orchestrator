@@ -24,7 +24,7 @@ from orchestrator.core.db import (
     db,
 )
 from orchestrator.core.domain.base import ProductBlockModel
-from orchestrator.core.forms import FormPage
+from orchestrator.core.forms import SubmitFormPage
 from orchestrator.core.forms.validators import MigrationSummary, migration_summary
 from orchestrator.core.types import SubscriptionLifecycle
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
@@ -42,7 +42,7 @@ def summary_form(product_name: str, summary_data: dict) -> Generator:
     # The `type` keyword cannot alias a cast() call, so the annotated form stays.
     ProductSummary: TypeAlias = cast("type[MigrationSummary]", summary)  # noqa: UP040
 
-    class SummaryForm(FormPage):
+    class SummaryForm(SubmitFormPage):
         model_config = ConfigDict(title=f"{product_name} summary")
 
         product_summary: ProductSummary
