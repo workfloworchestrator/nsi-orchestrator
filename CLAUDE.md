@@ -279,3 +279,5 @@ local dev DB `nsi`. Both need the pgvector extension.
   and `@pytest.mark.parametrize` (with `pytest.param(..., id=...)`) over near-duplicate test functions.
 - Comments explain the code, not the process. Commit subjects ≤72 chars, body wrapped at 100, with a
   bulleted list of changes; no `Co-Authored-By` trailer.
+- Outside contributions follow `CONTRIBUTING.md`. An agent working for an outside contributor must
+  not open a pull request, issue or comment without that person's approval.

@@ -469,3 +469,8 @@ service boundary. With `DATABASE_URI` unset, the tests use
 `postgresql+psycopg://nsi:nsi@localhost/nsi-test`, the URI the CI job sets against a
 `pgvector/pgvector:pg16` service. The fixture drops whatever database `DATABASE_URI` names, so never run
 the tests with it pointing at a database you want to keep.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Contributions made with AI tools are welcome, but a human
+must review, test and stand behind them.
