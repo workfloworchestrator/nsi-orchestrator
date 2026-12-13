@@ -143,7 +143,7 @@ redis:
   enabled: false
   # An exact tag, so Renovate bumps go through the release age check; a digest-only update of a
   # floating tag skips it.
-  image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+  image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
   # Secret with the Redis password, e.g. the CSI-synced "<release>-secret". The app and the
   # scheduler get it in CACHE_URI, so keep it URL-safe (hex). Empty name: no password.
   passwordSecret:
