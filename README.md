@@ -312,7 +312,7 @@ addition:
 | `REQUESTER_NSA` | `urn:ogf:network:example.net:2026:nsa:nsi-orchestrator` | NSA URN this orchestrator presents as the requester. |
 | `PROVIDER_NSA` | `urn:ogf:network:example.net:2026:nsa:safnari` | NSA URN of the target aggregator; must match the Aggregator Proxy's configured provider NSA. |
 | `ORCHESTRATOR_CALLBACK_BASE_URL` | `http://localhost:8080` | This orchestrator's externally reachable base URL; the Aggregator Proxy POSTs reservation results to `<base>/api/processes/{id}/callback/{token}`. Override in every deployment. |
-| `AGGREGATOR_CALLBACK_TIMEOUT` | `540` | Backstop timeout (seconds) for the aggregator callback steps; a step still awaiting a callback after this is failed so it can be retried or aborted. Sized above the proxy's worst case, the longer of `NSI_TIMEOUT` + `DATAPLANE_TIMEOUT` (provision, release) and 2 × `NSI_TIMEOUT` (reserve, terminate), plus the ~30s sweep granularity. |
+| `AGGREGATOR_CALLBACK_TIMEOUT` | `540` | Backstop timeout (seconds) for aggregator callback steps. The [scheduled callback sweep](#scheduled-tasks) marks steps still awaiting a callback after this deadline as failed so they can be retried. Sized above the proxy's worst case, the longer of `NSI_TIMEOUT` + `DATAPLANE_TIMEOUT` (provision, release) and 2 × `NSI_TIMEOUT` (reserve, terminate), plus the ~30s sweep granularity. |
 | `TERMINATE_CONFIRM_TIMEOUT` | `86400` | How long (seconds) a terminate waits for the aggregator to report `TERMINATED` before the process fails. Counted from the terminate callback and checked on hourly resumes, so accurate to about an hour. Between 1 and 31536000 (a year). |
 
 ### Access control
@@ -332,9 +332,13 @@ all-or-nothing over the GraphQL query surface.
 and only ever queries — serve users who must not be able to change anything.
 
 Federation's `_service` and `_entities` queries are subject to the same reader group gate as other
-GraphQL queries. GraphQL aliases do not change the field path used for authorization. Processes
-awaiting a callback cannot be manually resumed; core returns HTTP 409 until the callback arrives or
-the callback timeout fails the step.
+GraphQL queries. GraphQL aliases do not change the field path used for authorization.
+
+While a process is in `AWAITING_CALLBACK`, manual resume returns HTTP 409. A valid callback can
+advance the process, and an operator can abort it while it waits. If the callback never arrives,
+the process becomes retryable only after the [scheduled callback sweep](#scheduled-tasks) marks the
+step as failed. The default timeout is 540 seconds; without a running sweep, waiting past that
+deadline does not change the process status.
 
 ### Default customer
 
