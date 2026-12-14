@@ -238,6 +238,11 @@ class _TestQuery:
     ok: bool = True
 
 
+@pytest.fixture(scope="module")
+def federation_schema() -> OrchestratorSchema:
+    return OrchestratorSchema(query=_TestQuery, types=[_TestEntity])
+
+
 @pytest.mark.parametrize(
     ("query", "path"),
     [
@@ -259,14 +264,18 @@ class _TestQuery:
     ],
 )
 def test_graphql_federation_requires_reader(
-    monkeypatch: MonkeyPatch, query: str, path: str, user: OIDCUserModel | None, allowed: bool
+    monkeypatch: MonkeyPatch,
+    federation_schema: OrchestratorSchema,
+    query: str,
+    path: str,
+    user: OIDCUserModel | None,
+    allowed: bool,
 ) -> None:
     monkeypatch.setattr(oauth2lib_settings, "OAUTH2_ACTIVE", True)
     monkeypatch.setattr(oauth2lib_settings, "OAUTH2_AUTHORIZATION_ACTIVE", True)
     monkeypatch.setattr(oauth2lib_settings, "SERVICE_NAME", "")
     gate = _RecordingGraphqlGate()
-    schema = OrchestratorSchema(query=_TestQuery, types=[_TestEntity])
-    result = asyncio.run(schema.execute(query, context_value=_FakeGraphqlContext(user, gate)))
+    result = asyncio.run(federation_schema.execute(query, context_value=_FakeGraphqlContext(user, gate)))
     assert (result.errors is None) is allowed
     assert gate.paths == ([(path, "QUERY")] if user else [])
 
