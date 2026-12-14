@@ -212,10 +212,14 @@ step able to end in `FAILED`, and `retry` back from `FAILED` to `CREATED` once t
 has been terminated at the aggregator). The aggregator owns the detailed NSI lifecycle and rejects illegal
 operations itself; this state machine is the orchestrator's local view, persisted on the block. The
 reserve, provision, release and terminate operations are asynchronous: each fires a request and the
-aggregator POSTs the result back to a `callback_step`. The wait has a backstop timeout
-(`AGGREGATOR_CALLBACK_TIMEOUT`); if no callback arrives within it the step is failed so it can be
-retried or aborted. A retried step re-fires the request, which the Aggregator Proxy handles
-idempotently.
+aggregator POSTs the result back to a `callback_step`.
+
+While a process is in `AWAITING_CALLBACK`, manual resume returns HTTP 409. A valid callback can
+advance the process, and an operator can abort it while it waits. If the callback never arrives,
+the process becomes retryable only after the [scheduled callback sweep](#scheduled-tasks) marks the
+step as failed. The deadline is set by [`AGGREGATOR_CALLBACK_TIMEOUT`](#configuration); without a
+running sweep, passing the deadline leaves the process in `AWAITING_CALLBACK`. Retrying the failed
+step re-fires the request, which the Aggregator Proxy handles idempotently.
 
 - **Create** — form for a description, source/destination STP and VLAN, the service speed, and SDPs
   to include in the path, each with an optional VLAN. Each STP option is labelled with its still-free VLANs (its DDS range minus
@@ -333,12 +337,6 @@ and only ever queries — serve users who must not be able to change anything.
 
 Federation's `_service` and `_entities` queries are subject to the same reader group gate as other
 GraphQL queries. GraphQL aliases do not change the field path used for authorization.
-
-While a process is in `AWAITING_CALLBACK`, manual resume returns HTTP 409. A valid callback can
-advance the process, and an operator can abort it while it waits. If the callback never arrives,
-the process becomes retryable only after the [scheduled callback sweep](#scheduled-tasks) marks the
-step as failed. The default timeout is 540 seconds; without a running sweep, waiting past that
-deadline does not change the process status.
 
 ### Default customer
 
