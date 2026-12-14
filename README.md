@@ -331,6 +331,11 @@ all-or-nothing over the GraphQL query surface.
 [AMISS](https://github.com/workfloworchestrator/nsi-mgmt-info) — which forwards the end user's token
 and only ever queries — serve users who must not be able to change anything.
 
+Federation's `_service` and `_entities` queries are subject to the same reader group gate as other
+GraphQL queries. GraphQL aliases do not change the field path used for authorization. Processes
+awaiting a callback cannot be manually resumed; core returns HTTP 409 until the callback arrives or
+the callback timeout fails the step.
+
 ### Default customer
 
 This orchestrator has no CRM, so subscriptions are created against orchestrator-core's

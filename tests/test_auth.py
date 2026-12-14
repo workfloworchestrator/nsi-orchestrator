@@ -22,13 +22,16 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+import strawberry
 from _pytest.monkeypatch import MonkeyPatch
 from fastapi import HTTPException
+from graphql import parse
 from graphql.pyutils import Path
 from httpx2 import AsyncClient
-from oauth2_lib.fastapi import AuthManager, OIDCConfig, OIDCUserModel
+from oauth2_lib.fastapi import AuthManager, OIDCConfig, OIDCUserModel, RequestPath
 from oauth2_lib.settings import oauth2lib_settings
 from oauth2_lib.strawberry import IsAuthorizedForMutation, IsAuthorizedForQuery, OauthContext, OauthInfo
+from orchestrator.core.graphql.schema import OrchestratorSchema
 from starlette.requests import HTTPConnection, Request
 from starlette.status import HTTP_401_UNAUTHORIZED
 from strawberry.permission import BasePermission
@@ -128,22 +131,74 @@ class _FakeGraphqlContext(OauthContext):
         return self.user
 
 
-def _graphql_info(user: OIDCUserModel, gate: GroupGateGraphql) -> OauthInfo:
-    info = SimpleNamespace(path=Path(None, "subscriptions", None), context=_FakeGraphqlContext(user, gate))
+class _RecordingGraphqlGate(GroupGateGraphql):
+    def __init__(self) -> None:
+        super().__init__([READER], [OPERATOR], CLAIM)
+        self.paths: list[tuple[RequestPath, str]] = []
+
+    async def authorize(self, request: RequestPath, method: str, user: OIDCUserModel) -> bool | None:
+        self.paths.append((request, method))
+        return await super().authorize(request, method, user)
+
+
+def _graphql_info(
+    user: OIDCUserModel, gate: GroupGateGraphql, *, alias: bool = False, response_key: str | None = None
+) -> OauthInfo:
+    operation = parse("query { results: subscriptions }" if alias else "query { subscriptions }").definitions[0]
+    path = Path(None, response_key or ("results" if alias else "subscriptions"), "Query")
+    raw_info = SimpleNamespace(path=path, operation=operation, field_name="subscriptions")
+    info = SimpleNamespace(
+        path=path, field_name="subscriptions", _raw_info=raw_info, context=_FakeGraphqlContext(user, gate)
+    )
     return cast(OauthInfo, info)
 
 
 @pytest.mark.parametrize(
-    ("permission_cls", "user", "expected"),
+    ("permission_cls", "user", "expected", "path", "method"),
     [
-        pytest.param(IsAuthorizedForQuery, OIDCUserModel({CLAIM: [READER]}), True, id="reader-may-query"),
-        pytest.param(IsAuthorizedForQuery, OIDCUserModel({CLAIM: [OTHER]}), False, id="outsider-denied-query"),
-        pytest.param(IsAuthorizedForMutation, OIDCUserModel({CLAIM: [READER]}), False, id="reader-may-not-mutate"),
-        pytest.param(IsAuthorizedForMutation, OIDCUserModel({CLAIM: [OPERATOR]}), True, id="operator-may-mutate"),
+        pytest.param(
+            IsAuthorizedForQuery,
+            OIDCUserModel({CLAIM: [READER]}),
+            True,
+            "/subscriptions/",
+            "QUERY",
+            id="reader-may-query",
+        ),
+        pytest.param(
+            IsAuthorizedForQuery,
+            OIDCUserModel({CLAIM: [OTHER]}),
+            False,
+            "/subscriptions/",
+            "QUERY",
+            id="outsider-denied-query",
+        ),
+        pytest.param(
+            IsAuthorizedForMutation,
+            OIDCUserModel({CLAIM: [READER]}),
+            False,
+            "/subscriptions",
+            "POST",
+            id="reader-may-not-mutate",
+        ),
+        pytest.param(
+            IsAuthorizedForMutation,
+            OIDCUserModel({CLAIM: [OPERATOR]}),
+            True,
+            "/subscriptions",
+            "POST",
+            id="operator-may-mutate",
+        ),
     ],
 )
+@pytest.mark.parametrize("alias", [False, True], ids=["field", "alias"])
 def test_graphql_gate_through_oauth2_lib_permissions(
-    monkeypatch: MonkeyPatch, permission_cls: type[BasePermission], user: OIDCUserModel, expected: bool
+    monkeypatch: MonkeyPatch,
+    permission_cls: type[BasePermission],
+    user: OIDCUserModel,
+    expected: bool,
+    path: str,
+    method: str,
+    alias: bool,
 ) -> None:
     """Assert the "QUERY"/"POST" contract the split rests on, by driving oauth2-lib's real classes.
 
@@ -154,10 +209,66 @@ def test_graphql_gate_through_oauth2_lib_permissions(
     monkeypatch.setattr(oauth2lib_settings, "OAUTH2_ACTIVE", True)
     monkeypatch.setattr(oauth2lib_settings, "OAUTH2_AUTHORIZATION_ACTIVE", True)
     monkeypatch.setattr(oauth2lib_settings, "MUTATIONS_ENABLED", True)
-    info = _graphql_info(user, GroupGateGraphql([READER], [OPERATOR], CLAIM))
+    monkeypatch.setattr(oauth2lib_settings, "SERVICE_NAME", "")
+    gate = _RecordingGraphqlGate()
+    info = _graphql_info(user, gate, alias=alias)
     # has_permission is declared bool | Awaitable[bool]; both classes under test are async.
     decision = cast(Coroutine[Any, Any, bool], permission_cls().has_permission(None, info))
     assert asyncio.run(decision) is expected
+    assert gate.paths == [(path, method)]
+
+
+def test_graphql_unresolvable_query_path_fails_closed(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr(oauth2lib_settings, "OAUTH2_ACTIVE", True)
+    monkeypatch.setattr(oauth2lib_settings, "OAUTH2_AUTHORIZATION_ACTIVE", True)
+    gate = _RecordingGraphqlGate()
+    info = _graphql_info(OIDCUserModel({CLAIM: [READER]}), gate, response_key="missing")
+    decision = cast(Coroutine[Any, Any, bool], IsAuthorizedForQuery().has_permission(None, info))
+    assert asyncio.run(decision) is False
+    assert gate.paths == []
+
+
+@strawberry.federation.type(name="TestEntity", keys=["id"])
+class _TestEntity:
+    id: strawberry.ID
+
+
+@strawberry.type
+class _TestQuery:
+    ok: bool = True
+
+
+@pytest.mark.parametrize(
+    ("query", "path"),
+    [
+        pytest.param("{ result: _service { sdl } }", "/_service/", id="service"),
+        pytest.param(
+            '{ result: _entities(representations: [{__typename: "TestEntity", id: "1"}]) '
+            "{ ... on TestEntity { id } } }",
+            "/_entities/",
+            id="entities",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("user", "allowed"),
+    [
+        pytest.param(OIDCUserModel({CLAIM: [READER]}), True, id="reader"),
+        pytest.param(OIDCUserModel({CLAIM: [OTHER]}), False, id="outsider"),
+        pytest.param(None, False, id="anonymous"),
+    ],
+)
+def test_graphql_federation_requires_reader(
+    monkeypatch: MonkeyPatch, query: str, path: str, user: OIDCUserModel | None, allowed: bool
+) -> None:
+    monkeypatch.setattr(oauth2lib_settings, "OAUTH2_ACTIVE", True)
+    monkeypatch.setattr(oauth2lib_settings, "OAUTH2_AUTHORIZATION_ACTIVE", True)
+    monkeypatch.setattr(oauth2lib_settings, "SERVICE_NAME", "")
+    gate = _RecordingGraphqlGate()
+    schema = OrchestratorSchema(query=_TestQuery, types=[_TestEntity])
+    result = asyncio.run(schema.execute(query, context_value=_FakeGraphqlContext(user, gate)))
+    assert (result.errors is None) is allowed
+    assert gate.paths == ([(path, "QUERY")] if user else [])
 
 
 class _FakeResponse:
