@@ -6,8 +6,8 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "httpx2==2.18.0",
-    "oauth2-lib==3.2.0",
-    "orchestrator-core==5.7.0",
+    "oauth2-lib==3.2.1",
+    "orchestrator-core==5.7.1",
     "pydantic-settings==2.16.4",
     "python-statemachine==3.2.2",
 ]
@@ -31,8 +31,8 @@ include = ["products*", "workflows*", "services*"]
 package = true
 # Skip releases younger than 8 days; keep in sync with minimumReleaseAge in .github/renovate.json.
 exclude-newer = "8 days"
-# orchestrator-core 5.7.0 (2026-12-10) caps sentry-sdk below 3; remove after 2026-12-18.
-exclude-newer-package = { orchestrator-core = false }
+# orchestrator-core 5.7.1 (2026-12-14) needs oauth2-lib 3.2.1 (2026-12-14); remove after 2026-12-22.
+exclude-newer-package = { orchestrator-core = false, oauth2-lib = false }
 
 [dependency-groups]
 dev = [

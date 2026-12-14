@@ -212,10 +212,14 @@ step able to end in `FAILED`, and `retry` back from `FAILED` to `CREATED` once t
 has been terminated at the aggregator). The aggregator owns the detailed NSI lifecycle and rejects illegal
 operations itself; this state machine is the orchestrator's local view, persisted on the block. The
 reserve, provision, release and terminate operations are asynchronous: each fires a request and the
-aggregator POSTs the result back to a `callback_step`. The wait has a backstop timeout
-(`AGGREGATOR_CALLBACK_TIMEOUT`); if no callback arrives within it the step is failed so it can be
-retried or aborted. A retried step re-fires the request, which the Aggregator Proxy handles
-idempotently.
+aggregator POSTs the result back to a `callback_step`.
+
+While a process is in `AWAITING_CALLBACK`, manual resume returns HTTP 409. A valid callback can
+advance the process, and an operator can abort it while it waits. If the callback never arrives,
+the process becomes retryable only after the [scheduled callback sweep](#scheduled-tasks) marks the
+step as failed. The deadline is set by [`AGGREGATOR_CALLBACK_TIMEOUT`](#configuration); without a
+running sweep, passing the deadline leaves the process in `AWAITING_CALLBACK`. Retrying the failed
+step re-fires the request, which the Aggregator Proxy handles idempotently.
 
 - **Create** — form for a description, source/destination STP and VLAN, the service speed, and SDPs
   to include in the path, each with an optional VLAN. Each STP option is labelled with its still-free VLANs (its DDS range minus
@@ -312,7 +316,7 @@ addition:
 | `REQUESTER_NSA` | `urn:ogf:network:example.net:2026:nsa:nsi-orchestrator` | NSA URN this orchestrator presents as the requester. |
 | `PROVIDER_NSA` | `urn:ogf:network:example.net:2026:nsa:safnari` | NSA URN of the target aggregator; must match the Aggregator Proxy's configured provider NSA. |
 | `ORCHESTRATOR_CALLBACK_BASE_URL` | `http://localhost:8080` | This orchestrator's externally reachable base URL; the Aggregator Proxy POSTs reservation results to `<base>/api/processes/{id}/callback/{token}`. Override in every deployment. |
-| `AGGREGATOR_CALLBACK_TIMEOUT` | `540` | Backstop timeout (seconds) for the aggregator callback steps; a step still awaiting a callback after this is failed so it can be retried or aborted. Sized above the proxy's worst case, the longer of `NSI_TIMEOUT` + `DATAPLANE_TIMEOUT` (provision, release) and 2 × `NSI_TIMEOUT` (reserve, terminate), plus the ~30s sweep granularity. |
+| `AGGREGATOR_CALLBACK_TIMEOUT` | `540` | Backstop timeout (seconds) for aggregator callback steps. The [scheduled callback sweep](#scheduled-tasks) marks steps still awaiting a callback after this deadline as failed so they can be retried. Sized above the proxy's worst case, the longer of `NSI_TIMEOUT` + `DATAPLANE_TIMEOUT` (provision, release) and 2 × `NSI_TIMEOUT` (reserve, terminate), plus the ~30s sweep granularity. |
 | `TERMINATE_CONFIRM_TIMEOUT` | `86400` | How long (seconds) a terminate waits for the aggregator to report `TERMINATED` before the process fails. Counted from the terminate callback and checked on hourly resumes, so accurate to about an hour. Between 1 and 31536000 (a year). |
 
 ### Access control
@@ -330,6 +334,9 @@ all-or-nothing over the GraphQL query surface.
 `READ_GROUPS` is what lets a read-only consumer such as
 [AMISS](https://github.com/workfloworchestrator/nsi-mgmt-info) — which forwards the end user's token
 and only ever queries — serve users who must not be able to change anything.
+
+Federation's `_service` and `_entities` queries are subject to the same reader group gate as other
+GraphQL queries. GraphQL aliases do not change the field path used for authorization.
 
 ### Default customer
 

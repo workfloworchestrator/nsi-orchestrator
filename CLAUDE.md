@@ -125,6 +125,11 @@ local dev DB `nsi`. Both need the pgvector extension.
   off). `OAUTH2_ACTIVE` defaults on, so local dev runs with `OAUTH2_ACTIVE=false`; the real groups live
   in deployment config, never in the source default. Note oauth2-lib's `MUTATIONS_ENABLED` defaults to
   `False`, so today the mutation branch is never reached — it is the safety net for when that flips.
+  Core 5.7.1 applies the same query checks to federation's `_service` and `_entities`.
+  oauth2-lib 3.2.1 resolves authorization paths from schema field names regardless of aliases.
+  `tests/test_auth.py` shares one Strawberry schema across query, mutation and federation cases,
+  with a fresh recording gate per test. Only the deliberately unresolvable path uses synthetic
+  resolver metadata.
 - **Async aggregator operations use `callback_step`.** reserve/provision/release/terminate fire a
   request with a `callback_route` (`retry_reservation` chains a terminate and a reserve, the first
   behind a `conditional`), the aggregator-proxy POSTs the result back, and the validate step
@@ -132,10 +137,13 @@ local dev DB `nsi`. Both need the pgvector extension.
   `callback_step(...)` is a single `step_group` in `workflow.steps`
   (it is *not* expanded into sub-steps); the awaiting state carries
   `__sub_step == "<group> - Await callback"`. Each passes `timeout=settings.aggregator_callback_timeout`
-  (540s) as a backstop: a step still awaiting after the timeout is failed by orchestrator-core's
-  sweep task so it can be retried/aborted. **Retrying a callback step replays the whole group, so the
-  action step re-fires the request** — the aggregator-proxy handles that idempotently (reserve dedups
-  on `globalReservationId`; provision/release/terminate re-deliver when already in the target state).
+  (540s) as a backstop. In core 5.7.1, manual resume returns HTTP 409 while `AWAITING_CALLBACK`;
+  a valid callback can advance the process, and an operator can abort it. A missed callback
+  becomes retryable only when `task_validate_awaiting_callbacks` marks the step failed.
+  `load-initial-schedule` registers that sweep to run every 30 seconds. **Retrying a callback
+  step replays the whole group, so the action step re-fires the request** — the aggregator-proxy
+  handles that idempotently (reserve dedups on `globalReservationId`; provision/release/terminate
+  re-deliver when already in the target state).
 - **Workflow input pages** (list of form pages): create `[{product}, {fields}, {summary}]`; modify
   `[{subscription_id}, {fields}, {summary}]`; validate/reconcile `[{subscription_id}]`; terminate
   `[{subscription_id}, {}]`. The last page we define subclasses `SubmitFormPage` (`hasNext` false:
@@ -161,12 +169,11 @@ local dev DB `nsi`. Both need the pgvector extension.
   `null`: it has no release timestamp, so Renovate would keep `renovate/stability-days` pending
   forever and never automerge it.
 
-- **The scheduler queue is the Redis security boundary.** The scheduler pops `scheduler:queue:` and,
-  for a `create` item whose `workflow_id` merely exists, starts `workflow_name` with `user_inputs`. A
-  writer to Redis can therefore start any workflow without the OIDC group gate. `redis.passwordSecret`
-  puts a password on the bundled Redis and into `CACHE_URI` (`redis://:$(REDIS_PASSWORD)@…`, built by
-  the `redisEnv` helper, whose password entry must come before `CACHE_URI`). Keep the password a hex
-  string so the URL stays valid.
+- **The scheduler queue is the Redis security boundary.** Core 5.7.1 checks that a queued schedule's
+  `workflow_id` matches `workflow_name`. Scheduler jobs still run outside the OIDC group gate,
+  so restrict Redis write access. `redis.passwordSecret` puts a password on the bundled Redis
+  and into `CACHE_URI` (`redis://:$(REDIS_PASSWORD)@…`, built by the `redisEnv` helper, whose password
+  entry must come before `CACHE_URI`). Keep the password a hex string so the URL stays valid.
 - **Register a system task with `create_task`, not `create_workflow`.** It belongs to no product, so
   it must not be linked into `products_workflows`. `create_task` inserts `target='SYSTEM'` and
   `is_task=TRUE` itself, and requires a `description` (`workflows.description` is `NOT NULL`).
