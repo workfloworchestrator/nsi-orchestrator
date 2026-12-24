@@ -7,7 +7,7 @@ requires-python = ">=3.13"
 dependencies = [
     "httpx2==2.18.1",
     "oauth2-lib==3.2.1",
-    "orchestrator-core==5.7.1",
+    "orchestrator-core==5.7.2",
     "pydantic-settings==2.16.4",
     "python-statemachine==3.2.2",
 ]
